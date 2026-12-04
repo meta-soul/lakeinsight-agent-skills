@@ -10,6 +10,7 @@
 | 获取模板 |                          | `bi_task_get_full_app`  |
 | 发布任务 |                          | `bi_task_publish`       |
 | 启动任务 |                          | `bi_task_start`         |
+| 停止任务 |                          | `bi_task_stop`          |
 
 ## 第一步：获取信息
 
@@ -261,7 +262,7 @@ Analysis Plan
 #### 1. 核心 KPI
 从 Analysis Plan 核心指标中选择最重要的，最多 6 个；指标必须有明确业务意义，无核心指标则跳过，不得用普通字段计数凑数。
 
-调用示例（多个独立查询用 `query_many` 并发执行，不同卡片不同 `color` 和唯一 `key`）：
+调用示例（多个独立查询用 `query_many` 并发执行；KPI 必须用 `kpi_row` 一行展示）：
 
 ```python
 kpis = query_many({
@@ -271,31 +272,43 @@ kpis = query_many({
     "aov": "SELECT SUM(amount)/COUNT(DISTINCT order_id) AS v FROM lakesoul.xxx.orders",
 })
 
-cols = st.columns(4)
-with cols[0]: kpi_card("销售额", f"{kpis['sales'].iloc[0]['v']:,.0f}", color="blue", key="kpi_sales")
-with cols[1]: kpi_card("订单数", f"{kpis['orders'].iloc[0]['v']:,}", color="purple", key="kpi_orders")
-with cols[2]: kpi_card("用户数", f"{kpis['users'].iloc[0]['v']:,}", color="cyan", key="kpi_users")
-with cols[3]: kpi_card("客单价", f"{kpis['aov'].iloc[0]['v']:,.0f}", color="green", key="kpi_aov")
+cards = []
+if not kpis["sales"].empty and kpis["sales"].iloc[0]["v"] is not None:
+    cards.append({
+        "label": "销售额",
+        "value": f"{kpis['sales'].iloc[0]['v']:,.0f}",
+        "hint": "全量口径",
+        "key": "kpi_sales",
+    })
+if not kpis["orders"].empty and kpis["orders"].iloc[0]["v"] is not None:
+    cards.append({
+        "label": "订单数",
+        "value": f"{kpis['orders'].iloc[0]['v']:,}",
+        "hint": "去重订单",
+        "key": "kpi_orders",
+    })
+kpi_row(cards)
 ```
 
-注意：多个相互独立的查询（尤其 KPI 卡片）统一用 `query_many` 并发执行，不要逐个串行 `query()`；查询结果取标量格式化后传入 `value`，不同卡片用不同 `color`。
+注意：
 
-**KPI 取值安全**：取标量前检查 DataFrame 非空，避免空结果导致 `IndexError`；每个 KPI 独立判空，无数据时该卡片直接不渲染（禁止显示 `"--"` 占位）：
-
-```python
-df = kpis["sales"]
-if df.empty or df.iloc[0]["v"] is None:
-    pass  # 无数据，不渲染该 KPI 卡片
-else:
-    kpi_card("销售额", f"{df.iloc[0]['v']:,.0f}", color="blue", key="kpi_sales")
-```
+- 多个相互独立的查询统一用 `query_many` 并发执行，不要逐个串行 `query()`
+- 查询结果取标量格式化后传入 `value`
+- 每个 KPI 独立判空，无数据时该卡片不加入 `cards`，禁止显示 `"--"` 占位
+- KPI 统一通过 `kpi_row` 渲染，保持一行展示
+- 趋势按卡片独立判断：有真实序列才传 `trend=[...]`，只有数字 delta 时可传 `[上一期, 当前]`，`累计`、`人均 15 单` 这类描述不推导趋势
 
 **numpy 类型转换**：`query()` 返回的数值是 `numpy` 类型（`numpy.int64` / `numpy.float64`），组件 `data` 序列化 JSON 时不兼容，会导致整卡数据丢失。凡是传给组件 `data` 的派生值（尤其 `delta` 和 `delta_positive`），必须先转原生 Python 类型：
 
 ```python
 pct = (last7 - prev7) / prev7 * 100   # numpy.float64
-delta = f"{pct:+.1f}%"
-kpi_card("近7日销售额", f"{last7:,.0f}", delta=delta, delta_positive=bool(pct >= 0), color="pink", key="kpi_7d")
+cards.append({
+    "label": "近7日销售额",
+    "value": f"{last7:,.0f}",
+    "delta": f"较前7日 {pct:+.1f}%",
+    "delta_positive": bool(pct >= 0),
+    "key": "kpi_7d",
+})
 ```
 
 `delta_positive` 必须是原生 `bool`（`bool(pct >= 0)`），禁止直接传 `numpy.bool_`。
@@ -304,13 +317,13 @@ kpi_card("近7日销售额", f"{last7:,.0f}", delta=delta, delta_positive=bool(p
 Relationship Model 中存在高/中可信度且有业务价值的关系时生成，最多 1~2 个关系类组件。按语义选图（Relationship Graph / Sankey / Treemap）。禁止仅因有外键就生成关系图，禁止把 Schema → Table 当业务关系。
 
 #### 3. 核心分析
-从 Selected Analyses 选高价值分析：默认 4~6 个，数据复杂时可扩展到 6~8 个。优先覆盖不同分析视角（趋势/贡献/TOP N/占比/用户表现/商品表现/地域/多维交叉/关系/转化/异常），禁止多个高度相似的分析（如"销售额趋势"和"销售额月趋势"回答同一问题，只留一个）。
+总览页从 Selected Analyses 选 2~4 个高价值分析；其余高价值分析放到专项页，整体控制在 4~8 个。优先覆盖不同分析视角（趋势/贡献/TOP N/占比/用户表现/商品表现/地域/多维交叉/关系/转化/异常），禁止多个高度相似的分析（如"销售额趋势"和"销售额月趋势"回答同一问题，只留一个）。
 
 #### 4. 关键明细
 选择 1~2 个帮助理解核心分析的表格（TOP N 汇总、核心对象排名、关键指标明细、关系汇总），禁止直接展示完整原始大表。
 
 #### 5. 总览页丰富度
-推荐容量：KPI 0~6、关系 0~2、核心分析 4~8、明细 1~2，总组件通常 8~15 个。数据简单可少于此范围，数据复杂可接近上限。**组件数量是软约束，宁可少也不能凑数。**
+推荐容量：KPI 0~6、关系 0~2、总览页核心分析 2~4、明细 1~2，总组件通常 8~15 个；全部分析（总览 + 专项页）控制在 4~8 个。数据简单可少于此范围，数据复杂可接近上限。**组件数量是软约束，宁可少也不能凑数。**
 
 #### 6. 分析覆盖策略
 优先覆盖不同类型的高价值分析，避免连续生成多个同类图表（如 5 个相似的 Bar Chart）。
@@ -395,7 +408,7 @@ pages["商品分析"] = page_commodity
 
 ## 第八步：发布任务
 
-写入 `.py` 文件后调用 `bi_task_publish`。暗色主题已内置，默认无需处理；如需自定义主题，传 `theme_config` 参数（TOML 字符串，上传后覆盖默认配置）：
+写入 `.py` 文件后调用 `bi_task_publish`（`file_path` 必填；也可用 `content` 直接传文件内容，此时忽略 `file_path`）。暗色主题已内置，默认无需处理；如需自定义主题，传 `theme_config` 参数（TOML 字符串，上传后覆盖默认配置）：
 
 ```toml
 [theme]
