@@ -34,7 +34,7 @@ if df.empty:
 3. **禁止跳过数据查询** — 先调 MCP 查数据再写代码；无数据重试最多 5 次后退出，不要调 `bi_task_get_full_app`。
 4. **禁止只放两个页面** — 必须根据数据特征生成额外分析页。
 5. **懒加载 Schema 发现** — 不在模块顶层执行，避免启动延迟。
-6. **组件体系（强制）** — 必须用模板内置的 `st.components.v2.component` 组件（`bi_kpi_card` / `bi_background` / `bi_tz_offset`），禁止手写 HTML/CSS 自定义组件。组件 JS 必须 `export default function` 语法，调用时传 `data` 和唯一 `key`，禁止传 `props`。
+6. **组件体系（强制）** — 必须用模板内置的 `st.components.v2.component` 组件（`bi_kpi_card` / `bi_tz_offset` / `bi_nav_toggle`），禁止手写 HTML/CSS 自定义组件。组件 JS 必须 `export default function` 语法，调用时传 `data` 和唯一 `key`，禁止传 `props`。
 7. **禁止手写图表样式** — 图表用模板内置 `plot_xxx` 函数；禁止手写颜色（`marker=dict(color=...)`、`colorscale=...`），颜色由 `_paint` 自动管理。
 8. **每页统一色组** — 页面函数开头调 `sync_page_colors()`，该页所有图表自动使用同一色组，图表边框光晕自动同步。
 9. **图表布局** — 用 `chart_cols(n_items)` + `render_chart_row(cols, charts)` 决定并排/独占（>10 项独占，≤10 项并排），禁止硬编码 `st.columns(2)`。
@@ -46,7 +46,7 @@ if df.empty:
 15. **图表透明背景** — 模板 `tech_template` 自动处理，不要手设 `paper_bgcolor` / `plot_bgcolor`。
 16. **Token 管理** — 数据查询令牌由平台在启动任务时通过环境变量 `PRESTO_TOKEN` 注入；模板中的 `TOKEN = os.environ.get("PRESTO_TOKEN", "")` 与空令牌校验必须原样保留。禁止硬编码 Token、手动生成或覆盖。
 17. **禁止裁剪模板基础设施** — `bi_task_get_full_app` 返回的模板代码中，以下部分必须原样保留：
-   - 所有组件注册代码（KPI Card / Background / 时区探测的完整 CSS/JS/HTML）
+   - 所有组件注册代码（KPI Card / 时区探测 / 导航开关的完整 CSS/JS/HTML）
    - `sync_page_colors()` 调用、全局 CSS 块、Plotly helpers 全系列函数
    - `pages` 字典声明、`st.sidebar.radio` 导航路由
    - `st.set_page_config(...)` 调用及 `page_title` 固定为 "湖仓数据智能中台-LakeInsight"，禁止修改
@@ -57,7 +57,7 @@ if df.empty:
 20. **禁止因有外键就做关系分析** — 发现关系 ≠ 必须做关系分析。只有关系能回答有价值业务问题时才进入分析，否则单表分析即可。
 21. **关系可视化按语义选图** — `Sankey` 仅用于有方向性/流动性/路径意义的关系；`Treemap` 用于层级归属。禁止把纯数据结构关系伪装成业务流。
 22. **禁止虚构派生分析** — 环比需时间粒度 ≥ 天且 ≥2 个连续周期；同比需覆盖足够历史周期。数据不足时跳过，禁止为丰富图表而虚构不存在的比较。
-23. **分析数量软约束** — 总览页约 8~15 个组件（KPI 0~5 / 关系 0~2 / 分析 4~8 / 明细 1~2），专项页适量。禁止为凑数量生成低价值或重复分析，多个图表表达同一信息只留一个。KPI 卡最多 5 个且不换行，超过 5 个只挑最重要的 5 个展示。
+23. **分析数量软约束** — 总览页约 8~15 个组件（KPI 0~6 / 关系 0~2 / 核心分析 2~4 / 明细 1~2），全部分析（总览 + 专项页）控制在 4~8 个。禁止为凑数量生成低价值或重复分析，多个图表表达同一信息只留一个。KPI 卡最多 6 个，超过 6 个只挑最重要的 6 个展示。
 24. **JOIN 字段重名用别名** — 多表 `JOIN` 后同名字段必须用 `AS` 起别名，避免结果列名冲突。
 25. **JOIN 防数据膨胀** — 多表 `JOIN` 后聚合指标时，检查一对多关系是否导致重复累计（如订单金额因 JOIN 明细表被重复求和）。明确聚合发生在 JOIN 前还是后。
 26. **时间窗口基准** — 查询必须先取 `MAX(dt)` 拿到数据最新日期，近 N 天 / 环比都基于该最新日期计算，禁止直接用 `current_date`（离线/demo 数据常滞后数月）。

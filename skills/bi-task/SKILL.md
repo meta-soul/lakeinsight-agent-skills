@@ -39,10 +39,11 @@ mcp_required:
 | 工具名                  | 用途                                                                                                             | 何时调用             |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------- |
 | bi_task_get_full_app    | 获取完整 Python 应用模板（含概览页、导航等，令牌由平台启动时注入）                                               | 确认数据存在后       |
-| bi_task_get_component   | 获取 KPI 卡片等独立组件的 CSS/JS/Python 代码                                                                     | 需要组件代码时       |
+| bi_task_get_component   | 获取独立组件的 CSS/JS/Python 代码。仅支持 `kpi_card` / `nav_toggle`；`tz_offset` 已内置在完整模板中，不单独获取 | 需要组件代码时       |
 | bi_task_list_components | 列出所有可用组件                                                                                                 | 不确定有哪些组件时   |
-| **bi_task_publish**     | 发布 .py 文件为 BI 任务。参数：file_path（必填）、description（可选）、theme_config（可选）。自动分片上传 + 启动 | 文件写入后默认调用   |
+| **bi_task_publish**     | 发布 .py 文件为 BI 任务。参数：file_path（必填）、content（可选，直接传文件内容）、description（可选）、theme_config（可选）。自动分片上传 + 启动 | 文件写入后默认调用   |
 | bi_task_start           | 手动启动已发布的任务                                                                                             | 发布后自动启动失败时 |
+| bi_task_stop            | 停止运行中的 BI 任务（参数：task_id）                                                                            | 需要停止任务时       |
 
 ## 详细规则
 
